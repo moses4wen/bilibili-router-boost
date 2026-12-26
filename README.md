@@ -58,7 +58,18 @@ flowchart LR
 
 ---
 
-## 快速开始（OpenWrt）
+## 支持的平台与系统
+
+| 平台 / 路由系统 | 支持情况 | 部署方式 |
+| --- | --- | --- |
+| **OpenWrt 22.03+ / ImmortalWrt / iStoreOS**（`fw4` / `nftables`） | **原生一键支持** | [deploy/openwrt/install.sh](deploy/openwrt/install.sh) |
+| **老版本 OpenWrt (`fw3`) / Asuswrt-Merlin（梅林） / Linux 旁路由** | **参考脚本支持** | 二进制 + [deploy/linux/iptables-rules.sh](deploy/linux/iptables-rules.sh) + [systemd 服务](deploy/linux/bilibili-router-boost.service) |
+| **Docker（爱快容器 / NAS / 软路由容器）** | **支持** | [Dockerfile](Dockerfile)（需 `--network host` 配合宿主转发规则） |
+| **OPNsense / pfSense（FreeBSD）等其他系统** | 暂未内置 | 欢迎社区 PR 适配 |
+
+---
+
+## 快速开始（OpenWrt / ImmortalWrt / iStoreOS）
 
 ### 模式 A：零证书模式（默认，推荐起步）
 
@@ -118,6 +129,26 @@ EXTRA_EXCLUDE_CIDRS=", 198.51.100.0/24"
 ```
 
 然后执行 `/etc/init.d/bilibili-router-boost restart`。
+
+### Docker 运行（适用于支持容器的路由 / Linux 旁路由）
+
+```sh
+docker build -t bilibili-router-boost .
+docker run -d --name bilibili-router-boost \
+  --network host --restart unless-stopped \
+  -v /etc/bilibili-router-boost:/etc/bilibili-router-boost \
+  bilibili-router-boost
+```
+
+> 默认零证书模式（`-https ""`）；如需开启全协议模式，在命令末尾传入 `-http :9080 -https :9443 -admin :9888`，并在宿主机/旁路由配置对应的 `nftables` 或 [deploy/linux/iptables-rules.sh](deploy/linux/iptables-rules.sh) 透明转发规则。
+
+### 老版本 OpenWrt (`iptables`) / 梅林 / Linux 旁路由
+
+本程序的 80 端口 `SO_ORIGINAL_DST` 智能分流同时兼容 `nftables` 与 `iptables REDIRECT`：
+
+1. 从 [Releases](https://github.com/moses4wen/bilibili-router-boost/releases) 下载对应架构二进制放到 `/usr/local/bin/bilibili-router-boost`；
+2. 通用 Linux 可参考 [deploy/linux/bilibili-router-boost.service](deploy/linux/bilibili-router-boost.service) 配置自启动；
+3. 按需参考 [deploy/linux/iptables-rules.sh](deploy/linux/iptables-rules.sh) 加载转发规则（梅林常见 LAN 网桥为 `LAN_IF=br0`）。
 
 ### 手动编译
 

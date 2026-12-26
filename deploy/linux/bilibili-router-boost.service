@@ -1,0 +1,21 @@
+[Unit]
+Description=Bilibili Router Boost (Transparent LAN Accelerator Gateway)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Zero-CA HTTP-only mode by default. To enable full HTTPS 443 acceleration, change -https "" to -https :9443.
+ExecStart=/usr/local/bin/bilibili-router-boost \
+    -http :9080 \
+    -https "" \
+    -admin :9888 \
+    -ca-dir /etc/bilibili-router-boost \
+    -concurrency 24 \
+    -cache-mb 128
+Restart=always
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
