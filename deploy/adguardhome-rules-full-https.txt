@@ -1,0 +1,26 @@
+! --- Bilibili Router Boost (Mode B: Full HTTP 80 + HTTPS 443) ---
+! ONLY use these rewrite rules when ENABLE_HTTPS="1" in /etc/init.d/bilibili-router-boost
+! and your browser devices trust the router's Local CA (http://<router-ip>:9888/ca.crt).
+!
+! 1. Block PCDN & P2P tracker domains
+||mcdn.bilivideo.cn^
+||mcdn.bilivideo.com^
+||szbdyd.com^
+||nexusedgeio.com^
+||ahdohpiechei.com^
+||mountaintoys.cn^
+||p2p.bilibili.com^
+||tracker.bilibili.com^
+||pcdn.bilibili.com^
+||ass-p2p.bilibili.com^
+@@||mcdn.bilivideo.cn^$dnsrewrite
+@@||mcdn.bilivideo.com^$dnsrewrite
+!
+! 2. Rewrite Bilibili media CDNs to virtual IP for router-level HTTPS 443 acceleration
+||bilivideo.com^$dnsrewrite=198.18.254.1
+||bilivideo.cn^$dnsrewrite=198.18.254.1
+||bilivideo.net^$dnsrewrite=198.18.254.1
+||upos-hz-mirrorakam.akamaized.net^$dnsrewrite=198.18.254.1
+||upos-sz-mirrorakam.akamaized.net^$dnsrewrite=198.18.254.1
+||upos-bstar1-mirrorakam.akamaized.net^$dnsrewrite=198.18.254.1
+||upos-bstar-mirrorakam.akamaized.net^$dnsrewrite=198.18.254.1

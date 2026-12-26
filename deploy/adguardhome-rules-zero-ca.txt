@@ -1,0 +1,14 @@
+! --- Bilibili Router Boost (Mode A: Zero-CA / HTTP-only) ---
+! Safe for zero-CA mode: ONLY blocks slow PCDN & P2P tracker domains.
+! Does NOT rewrite bilivideo.com so web browser HTTPS 443 traffic passes straight through without needing any Local CA.
+! Mobile / tablet / TV official Apps (HTTP 80) are automatically accelerated by the router's smart port-80 gateway.
+||mcdn.bilivideo.cn^
+||mcdn.bilivideo.com^
+||szbdyd.com^
+||nexusedgeio.com^
+||ahdohpiechei.com^
+||mountaintoys.cn^
+||p2p.bilibili.com^
+||tracker.bilibili.com^
+||pcdn.bilibili.com^
+||ass-p2p.bilibili.com^

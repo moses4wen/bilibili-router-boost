@@ -1,0 +1,18 @@
+# Binaries
+bilibili-router-boost
+bilibili-router-boost-*
+btr-gateway
+btr-gateway-*
+dist/
+
+# Certificates & private keys
+*.crt
+*.pem
+*.key
+ca/
+
+# OS / Editor
+.DS_Store
+*.swp
+.idea/
+.vscode/

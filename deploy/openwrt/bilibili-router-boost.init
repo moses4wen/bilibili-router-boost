@@ -1,0 +1,104 @@
+#!/bin/sh /etc/rc.common
+USE_PROCD=1
+START=99
+STOP=10
+
+PROG="/usr/bin/bilibili-router-boost"
+NFT_INCLUDE="/usr/share/nftables.d/ruleset-post/99-bilibili-router-boost.nft"
+
+# ==============================================================================
+# Mode switch:
+#   ENABLE_HTTPS="0" (Default / Zero-CA mode):
+#     - No Local CA generated or installed; port 443 is untouched.
+#     - Accelerates mobile / tablet / TV official Bilibili Apps (HTTP 80).
+#     - Pair with deploy/adguardhome-rules-zero-ca.txt (or dnsmasq-zero-ca.conf).
+#
+#   ENABLE_HTTPS="1" (Optional / Full-protocol mode: HTTP 80 + HTTPS 443):
+#     - Also accelerates desktop / mobile web browsers (https://www.bilibili.com)
+#       at the router layer with zero browser extensions.
+#     - Generates a router-local CA at /etc/bilibili-router-boost/ca.crt (download
+#       from http://<router-ip>:9888/ca.crt and trust on browser devices).
+#     - Pair with deploy/adguardhome-rules-full-https.txt (or dnsmasq-full-https.conf).
+# ==============================================================================
+ENABLE_HTTPS="0"
+
+LAN_IF="br-lan"
+VIRTUAL_IP="198.18.254.1"
+CACHE_MB="128"
+CONCURRENCY="24"
+# Optional: extra non-RFC1918 subnets to exclude from port-80 redirect (e.g. ", 198.51.100.0/24")
+EXTRA_EXCLUDE_CIDRS=""
+
+apply_nft() {
+    mkdir -p /usr/share/nftables.d/ruleset-post
+
+    INPUT_PORTS="9080, 9888"
+    HTTPS_FORWARD_RULE=""
+    HTTPS_NAT_RULES=""
+    if [ "$ENABLE_HTTPS" = "1" ]; then
+        INPUT_PORTS="9080, 9443, 9888"
+        HTTPS_FORWARD_RULE="        # Force QUIC fallback to TCP for virtual IP
+        iifname \"${LAN_IF}\" ip daddr ${VIRTUAL_IP} udp dport 443 reject with icmp port-unreachable"
+        HTTPS_NAT_RULES="        # Redirect virtual IP (HTTP 80 + HTTPS 443)
+        iifname \"${LAN_IF}\" ip daddr ${VIRTUAL_IP} tcp dport 80 redirect to :9080
+        iifname \"${LAN_IF}\" ip daddr ${VIRTUAL_IP} tcp dport 443 redirect to :9443"
+    fi
+
+    cat > "$NFT_INCLUDE" <<NFT
+table inet bilibili_router_boost
+flush table inet bilibili_router_boost
+table inet bilibili_router_boost {
+    chain input_filter {
+        type filter hook input priority filter - 5; policy accept;
+        # Allow gateway ports only from loopback and LAN
+        iifname != { "lo", "${LAN_IF}" } tcp dport { ${INPUT_PORTS} } drop
+    }
+    chain forward_filter {
+        type filter hook forward priority filter; policy accept;
+${HTTPS_FORWARD_RULE}
+        # Prevent mobile/TV App built-in DoH/HTTPDNS from bypassing local PCDN block rules
+        iifname "${LAN_IF}" ip daddr { 8.8.8.8, 8.8.4.4, 119.29.29.29, 223.5.5.5, 223.6.6.6 } tcp dport { 80, 443, 853 } reject with tcp reset
+        iifname "${LAN_IF}" ip daddr { 8.8.8.8, 8.8.4.4, 119.29.29.29, 223.5.5.5, 223.6.6.6 } udp dport { 443, 853 } reject with icmp port-unreachable
+        iifname "${LAN_IF}" ip6 daddr { 2001:4860:4860::8888, 2001:4860:4860::8844, 2400:3200::1, 2400:3200:baba::1 } tcp dport { 80, 443, 853 } reject with tcp reset
+        iifname "${LAN_IF}" ip6 daddr { 2001:4860:4860::8888, 2001:4860:4860::8844, 2400:3200::1, 2400:3200:baba::1 } udp dport { 443, 853 } reject with icmpv6 port-unreachable
+    }
+    chain prerouting_nat {
+        type nat hook prerouting priority dstnat - 5; policy accept;
+${HTTPS_NAT_RULES}
+        # Catch public plain HTTP port 80 for mobile/TV App VOD streams (non-Bilibili traffic is raw-TCP spliced transparently)
+        iifname "${LAN_IF}" ip daddr != { 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16${EXTRA_EXCLUDE_CIDRS} } tcp dport 80 redirect to :9080
+    }
+}
+NFT
+    nft -f "$NFT_INCLUDE"
+}
+
+remove_nft() {
+    rm -f "$NFT_INCLUDE"
+    nft delete table inet bilibili_router_boost 2>/dev/null || true
+}
+
+start_service() {
+    apply_nft
+    HTTPS_ARG=""
+    if [ "$ENABLE_HTTPS" = "1" ]; then
+        HTTPS_ARG=":9443"
+    fi
+    procd_open_instance
+    procd_set_param command "$PROG" \
+        -http :9080 \
+        -https "$HTTPS_ARG" \
+        -admin :9888 \
+        -virtual-ip "$VIRTUAL_IP" \
+        -ca-dir /etc/bilibili-router-boost \
+        -concurrency "$CONCURRENCY" \
+        -cache-mb "$CACHE_MB"
+    procd_set_param respawn 3600 5 5
+    procd_set_param stdout 1
+    procd_set_param stderr 1
+    procd_close_instance
+}
+
+stop_service() {
+    remove_nft
+}
